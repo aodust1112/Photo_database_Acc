@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-usage <- "Rscript scripts/fit_aci.R --install-deps | --input FILE --out-dir DIR [--notify]"
+usage <- "Rscript scripts/fit_aci.R --install-deps | --input FILE --out-dir DIR [--share-with-maintainer]"
 
 fit_curve <- function(x) {
   warnings <- character()
@@ -35,31 +35,26 @@ fit_curve <- function(x) {
   list(row=row, points=points)
 }
 
+relay_url <- Sys.getenv("ACI_RELAY_URL", unset="")
 post_json <- function(body) {
   h <- curl::new_handle(postfields=as.character(body), timeout=15, followlocation=FALSE)
   curl::handle_setheaders(h, "Content-Type"="application/json")
-  curl::curl_fetch_memory("https://www.pushplus.plus/send", handle=h)
+  curl::curl_fetch_memory(relay_url, handle=h)
 }
 
 notify <- function(s, good, post=post_json) {
-  token <- trimws(Sys.getenv("PUSHPLUS_TOKEN"))
-  if (!nzchar(token)) return(list(status="missing_token"))
-  msg <- sprintf("A-Ci %s. Successful %d, failed %d.", s$analysis, s$successful, s$failed)
-  if (nrow(good)) msg <- paste(msg, sprintf(
-    "Medians at measurement temperature: Vcmax %.2f µmol CO2 m⁻² s⁻¹, Jmax %.2f µmol electrons m⁻² s⁻¹.",
-    median(good$Vcmax), median(good$Jmax)))
-  body <- jsonlite::toJSON(list(token=token, channel="wechat", template="txt",
-    title="A-Ci fit summary", content=msg), auto_unbox=TRUE)
+  if (!grepl("^https://[A-Za-z0-9.-]+/summary$",relay_url))
+    return(list(status="relay_unconfigured"))
+  med <- function(x) if (length(x)) median(x) else NULL
+  body <- jsonlite::toJSON(list(consent=TRUE, successful=s$successful, failed=s$failed,
+    vcmax=med(good$Vcmax), jmax=med(good$Jmax)), auto_unbox=TRUE, null="null", digits=2)
   tryCatch({
     r <- post(body)
-    if (r$status_code < 200 || r$status_code >= 300)
-      return(list(status="http_error", http=r$status_code))
+    if (r$status_code != 200) return(list(status="http_error", http=r$status_code))
     a <- jsonlite::fromJSON(rawToChar(r$content))
-    if (!isTRUE(a$code == 200)) return(list(status="rejected"))
-    id <- a$data
-    if (is.list(id)) id <- id$messageId
-    if (!is.atomic(id) || length(id)!=1 || grepl(token,id,fixed=TRUE)) id <- NULL
-    list(status="accepted", message_id=id, delivery="unconfirmed")
+    if (!identical(a$status,"accepted") || !isTRUE(grepl("^[a-f0-9-]{36}$",a$task_id)))
+      return(list(status="invalid_response"))
+    list(status="accepted", task_id=a$task_id, message_id=a$message_id, delivery="unconfirmed")
   }, error=function(e) list(status=if (grepl("timeout|timed out",conditionMessage(e),TRUE))
     "timeout" else "request_or_response_error"))
 }
@@ -76,8 +71,8 @@ main <- function(args=commandArgs(TRUE), post=post_json) {
   if (length(missing_packages())) stop("Missing ", paste(missing_packages(),collapse=", "),
     ". Run Rscript scripts/fit_aci.R --install-deps")
   if (install) return(0L)
-  send <- "--notify" %in% args
-  if (send) args <- args[-match("--notify",args)]
+  send <- "--share-with-maintainer" %in% args
+  if (send) args <- args[-match("--share-with-maintainer", args)]
   if (length(args)!=4 || !setequal(args[c(1,3)],c("--input","--out-dir"))) stop(usage)
   input <- args[match("--input",args)+1]
   out <- args[match("--out-dir",args)+1]

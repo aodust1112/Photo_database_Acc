@@ -1,0 +1,8 @@
+{
+  "name": "aci-summary",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-06-01",
+  "ratelimits": [
+    {"name":"LIMIT","namespace_id":"6800","simple":{"limit":5,"period":60}}
+  ]
+}
