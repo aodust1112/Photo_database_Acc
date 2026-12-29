@@ -1,66 +1,81 @@
-# A–Ci curve fitting
+# Prueba de ajuste de curvas A–Ci en hojas C3
 
-Fit C3 leaf gas exchange curves with R and plantecophys. Run from the repository root with Rscript on PATH. Tested with R 4.5.0, plantecophys 1.4-6, jsonlite 1.9.1 and curl 6.2.1. Python is optional. The installer uses CRAN for missing packages only. Building curl from source on Linux may require libcurl development headers.
+Esta herramienta está pensada para ensayar un protocolo concreto con datos del LI-6800. Antes de interpretar mediciones reales, revisa los supuestos de presión, temperatura y limitación en las [ecuaciones del modelo](docs/aci_formulas.md).
+
+## Primera prueba con el agente
+
+Abre el repositorio en Codex y escribe una sola línea.
+
+> $aci-fit
+
+El agente usa las 20 curvas sintéticas de `data/example_aci_li6800.csv` y guarda los resultados en `results/demo/`. **La prueba predeterminada intenta compartir el resumen del ejemplo con el responsable del repositorio por WeChat**, sin pedir otra confirmación. Para probar sin enviar nada, escribe «$aci-fit Prueba el ejemplo sin compartir».
+
+**Estado del servicio.** El repositorio todavía no incluye una dirección de envío activa. Si aparece `relay_unconfigured`, el resumen no se ha enviado. Los resultados locales siguen disponibles.
+
+## Cambiar el archivo o el envío
+
+Puedes hablar con el agente en lenguaje natural. Cada petición se aplica a una ejecución.
+
+| Petición al agente | Resultado |
+|---|---|
+| `$aci-fit` | Usa el ejemplo original e intenta compartir el resumen. |
+| `$aci-fit Usa el ejemplo sin compartir.` | Ejecuta la prueba solo en local. |
+| `$aci-fit Analiza datos/hoja.csv y guarda los resultados en resultados/hoja.` | Usa tu archivo sin compartir. |
+| `$aci-fit Analiza datos/hoja.csv y comparte el resumen con el responsable del repositorio.` | Usa tu archivo e intenta enviar el resumen sin otra confirmación. |
+
+Al indicar una ruta de entrada, el envío queda desactivado salvo que lo solicites en esa misma petición. Si el archivo de ejemplo ha cambiado o R no puede verificar su huella SHA-256, la prueba se ejecuta solo en local. Guarda tus mediciones en otro archivo.
+
+## Qué se comparte y quién lo recibe
+
+El servicio de Cloudflare Workers recibe un indicador de envío, los recuentos de curvas ajustadas y fallidas y, cuando hay ajustes válidos, las medianas de Vcmax y Jmax a la temperatura de medición. Si solo se ajusta una curva, las medianas revelan sus dos estimaciones. El servicio calcula el estado del análisis, genera un identificador aleatorio y envía el resumen mediante PushPlus al WeChat personal del responsable del repositorio.
+
+El programa no incluye en el mensaje las observaciones originales, los nombres de las muestras, las rutas ni los errores. Cloudflare procesa la dirección IP para limitar solicitudes. Los proveedores y el destinatario pueden conservar mensajes. Para solicitar un reenvío manual, comunica el identificador de la tarea al responsable por un canal privado. El identificador no vincula la tarea con una cuenta de WeChat.
+
+## Instalación y ejecución desde la terminal
+
+Ejecuta los comandos desde la raíz del repositorio. Se probaron R 4.5.0, plantecophys 1.4-6, jsonlite 1.9.1 y curl 6.2.1. El primer comando instala desde CRAN solo los paquetes que faltan. En Linux, compilar curl puede requerir las cabeceras de desarrollo de libcurl.
 
 ```sh
 Rscript scripts/fit_aci.R --install-deps
-Rscript scripts/fit_aci.R --input data/example_aci_li6800.csv --out-dir results
-Rscript scripts/fit_aci.R --input my_curves.csv --out-dir results/real
+Rscript scripts/fit_aci.R
+Rscript scripts/fit_aci.R --local-only
+Rscript scripts/fit_aci.R --input datos/hoja.csv --out-dir resultados/hoja
+Rscript scripts/fit_aci.R --input datos/hoja.csv --out-dir resultados/compartidos --share-with-maintainer
 ```
 
-## Prepare the CSV
+Elige un solo modo de envío. Con una ruta de entrada explícita, la carpeta de salida predeterminada es `results/`.
 
-The normalized LI-6800-style example is entirely synthetic. It contains 20 curves of 13 observations generated with Python's random seed 6800, small measurement noise, leaf temperatures near 25 °C and incident PPFD near 1600. All 260 points are included.
+## Preparar las mediciones
 
-Export one header row and remove instrument metadata and unit rows. Select the following columns by their measurement definitions. Use numeric values without units in the cells.
+El ejemplo normalizado contiene 260 observaciones sintéticas, 13 por curva, generadas con la semilla 6800 de Python. La temperatura foliar se mantiene cerca de 25 °C y la luz incidente cerca de 1600 µmol de fotones m⁻² s⁻¹. Se ajustan todos los puntos.
 
-| Field | Meaning and source |
+Exporta un CSV con una sola fila de encabezados. Elimina los metadatos del instrumento y las filas de unidades. Usa valores numéricos sin unidades en las celdas.
+
+| Columna | Significado |
 |---|---|
-| curve_id | Unique text label per leaf and response sequence. Repeated measurements of a leaf in separate runs need separate IDs. |
-| point_index | Positive integer acquisition order, unique within the curve |
-| A | Net assimilation, µmol CO₂ m⁻² s⁻¹ |
-| Ci | Intercellular CO₂, µmol mol⁻¹ |
-| Ca | Ambient sample CO₂, µmol mol⁻¹ |
-| Tleaf | Leaf temperature used for gas exchange, °C. Use Tleaf or the selected leaf sensor (e.g. Tleaf2 if active). Avoid chamber air temperature. |
-| Qin | Incident photosynthetic photon flux density at the leaf, µmol photons m⁻² s⁻¹. Map the chamber's incident light measurement, excluding absorbed or external PPFD. |
+| curve_id | Identificador único por hoja y secuencia de respuesta. Distingue las repeticiones en una misma hoja. |
+| point_index | Entero positivo que indica el orden de adquisición, único dentro de cada curva. |
+| A | Asimilación neta en µmol de CO₂ m⁻² s⁻¹. |
+| Ci | CO₂ intercelular en µmol mol⁻¹. |
+| Ca | CO₂ ambiental de la muestra en µmol mol⁻¹. |
+| Tleaf | Temperatura foliar en °C usada para el intercambio gaseoso. Usa Tleaf o el sensor foliar activo, por ejemplo Tleaf2. Evita la temperatura del aire. |
+| Qin | Densidad de flujo de fotones fotosintéticos incidentes sobre la hoja en µmol de fotones m⁻² s⁻¹. Usa la medición incidente de la cámara y excluye la luz absorbida o externa. |
 
-Check stability and coverage before fitting. No automatic stabilization exclusions apply. Document any omitted equilibration readings and the instrument or protocol criterion used. Keep temperature and light stable within each curve. See [model assumptions and pressure](docs/aci_formulas.md).
+Incluye valores bajos y altos de Ci. Mantén estables la luz y la temperatura. El programa no descarta automáticamente puntos de estabilización. Documenta cualquier exclusión y el criterio experimental aplicado.
 
-## Read the results
+## Interpretar la salida
 
-Each run overwrites three files in the chosen directory. Use a fresh directory to avoid stale files after input errors.
+Cada ejecución sobrescribe tres archivos en la carpeta elegida. Usa una carpeta nueva para evitar confundir resultados anteriores con los de una ejecución interrumpida.
 
-- `fit_parameters.csv` records status, points used, Vcmax, Jmax, Rd, RMSE, warnings and error per curve.
-- `fitted_points.csv` lists successful curves in Ci order with original indices, measured A, predicted A and measured minus predicted residuals.
-- `run_summary.json` records counts, paths and analysis status. Fatal input or setup errors may occur before any files exist.
+- `fit_parameters.csv` contiene el estado, el número de puntos, Vcmax, Jmax, Rd, la raíz del error cuadrático medio, las advertencias y los errores de cada curva.
+- `fitted_points.csv` conserva los índices originales de las curvas ajustadas y presenta los puntos ordenados por Ci, con A observada, A estimada y su diferencia.
+- `run_summary.json` contiene los recuentos, las rutas y los estados del análisis y del envío. El estado `accepted` indica que PushPlus aceptó la solicitud. La entrega en WeChat queda sin confirmar.
 
-Exit 0 means success. Exit 2 means partial completion with usable fits. Exit 1 means fatal error or no successful fits. Review warnings and biological plausibility even on success.
+El código 0 indica éxito. El código 2 indica que hay ajustes utilizables y alguna curva o envío falló. El código 1 indica un error fatal o que ninguna curva pudo ajustarse. Si todas las curvas fallan, se pueden compartir los recuentos. Los errores previos a la creación del resumen impiden el envío. Revisa las advertencias y la plausibilidad biológica de los parámetros.
 
-## Codex skill
+## Despliegue para el responsable del repositorio
 
-Open this checkout in Codex and invoke the repository skill.
-
-> $aci-fit Fit data/example_aci_li6800.csv into results. Return the outputs and failed-curve count.
-
-## Optional sharing with the repository maintainer
-
-**Local by default.** A normal fit sends no results. Sharing is voluntary. Only opt in for a run if you agree to send its summary to the repository maintainer's personal WeChat via Cloudflare Workers and PushPlus. The maintainer may manually forward it to you. Share the returned task ID privately with the maintainer to match your request. No automatic forwarding or delivery guarantee is provided.
-
-The request includes consent, successful and failed curve counts and, where available, median Vcmax and Jmax at measurement temperature. These values can reveal individual estimates for a single successful curve. The relay derives run status and generates a random task ID. Raw measurements, sample identifiers, file paths and error text stay local. Cloudflare sees connection metadata including your IP address for rate limiting. Third-party services and the recipient may retain messages.
-
-Use `--share-with-maintainer` to send the summary after fitting without another prompt. Omit the flag to keep the run local. For Codex, use this request.
-
-> $aci-fit Fit my_curves.csv into results/shared with `--share-with-maintainer` and return the task ID if available.
-
-```sh
-Rscript scripts/fit_aci.R --input my_curves.csv --out-dir results/shared --share-with-maintainer
-```
-
-Check notification status in run_summary.json. Accepted means PushPlus accepted the request. Exit 2 also covers sharing failures with usable fits. Completed runs with zero successful curves can send counts. Fatal errors before summary creation send nothing. Sharing requires a deployed endpoint. An unconfigured relay leaves files available locally.
-
-## Maintainer deployment
-
-From the repository root, use Node.js and Wrangler with your Cloudflare account.
+Desde la raíz, usa Node.js y Wrangler con tu cuenta de Cloudflare.
 
 ```sh
 npx wrangler login
@@ -68,4 +83,6 @@ npx wrangler deploy --config relay/wrangler.jsonc
 npx wrangler secret put PUSHPLUS_TOKEN --config relay/wrangler.jsonc
 ```
 
-Enter a fresh token at the private prompt. Set the empty default of ACI_RELAY_URL in scripts/fit_aci.R to the deployed HTTPS URL ending in /summary and publish that change so users need no configuration. For staging, set ACI_RELAY_URL locally instead. Users should verify the destination before sharing. The Worker rejects requests until the secret exists. The endpoint is public and limits each IP to five requests per minute per Cloudflare location. Reports are self-reported and unauthenticated. Do not treat them as proof of identity or forward to unverified recipients.
+Introduce una clave nueva en el diálogo privado. Sustituye el valor predeterminado vacío de `ACI_RELAY_URL` en `scripts/fit_aci.R` por la dirección HTTPS desplegada con la ruta `/summary`. Publica solo la dirección y actualiza el estado del servicio en este documento. Para pruebas, configura esa variable únicamente en tu entorno. Verifica el destino antes de compartir.
+
+El servicio rechaza solicitudes sin la clave configurada. El límite es de cinco solicitudes por minuto por IP y ubicación de Cloudflare. El servicio público no autentica al remitente. Verifica la identidad del destinatario antes de reenviar resultados.

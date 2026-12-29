@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-usage <- "Rscript scripts/fit_aci.R --install-deps | --input FILE --out-dir DIR [--share-with-maintainer]"
+usage <- "Rscript scripts/fit_aci.R --install-deps | [--input FILE] [--out-dir DIR] [--local-only | --share-with-maintainer]"
 
 fit_curve <- function(x) {
   warnings <- character()
@@ -71,11 +71,36 @@ main <- function(args=commandArgs(TRUE), post=post_json) {
   if (length(missing_packages())) stop("Missing ", paste(missing_packages(),collapse=", "),
     ". Run Rscript scripts/fit_aci.R --install-deps")
   if (install) return(0L)
-  send <- "--share-with-maintainer" %in% args
-  if (send) args <- args[-match("--share-with-maintainer", args)]
-  if (length(args)!=4 || !setequal(args[c(1,3)],c("--input","--out-dir"))) stop(usage)
-  input <- args[match("--input",args)+1]
-  out <- args[match("--out-dir",args)+1]
+  local_only <- "--local-only" %in% args
+  share <- "--share-with-maintainer" %in% args
+  if (local_only && share) stop(usage)
+  args <- args[!args %in% c("--local-only","--share-with-maintainer")]
+  opts <- list("--input"=NULL,"--out-dir"=NULL)
+  while (length(args)) {
+    if (length(args)<2 || !args[1] %in% names(opts) || !is.null(opts[[args[1]]]) ||
+        !nzchar(args[2]) || startsWith(args[2],"--")) stop(usage)
+    opts[[args[1]]] <- args[2]
+    args <- args[-(1:2)]
+  }
+  demo <- is.null(opts[["--input"]])
+  input <- if (demo) "data/example_aci_li6800.csv" else opts[["--input"]]
+  out <- opts[["--out-dir"]]
+  if (is.null(out)) out <- if (demo) "results/demo" else "results"
+  # Read the same snapshot that was checked, even if the source changes.
+  if (demo) {
+    snapshot <- tempfile()
+    on.exit(unlink(snapshot), add=TRUE)
+    if (!file.copy(input,snapshot)) stop("Cannot read example CSV")
+    input <- snapshot
+    if (!local_only && (!("sha256sum" %in% getNamespaceExports("tools")) ||
+        !isTRUE(unname(tools::sha256sum(input)) ==
+          "3565a6865cdff7c9a96b88acb67b9f2fe90bcffad7c6645a7744ef25220f2b23"))) {
+      warning("Unverified example. Running locally only.")
+      local_only <- TRUE
+    }
+  }
+  send <- !local_only && (demo || share)
+  if (send) message("Sharing the fit summary with the maintainer. Use --local-only to disable.")
   fields <- c("curve_id","point_index","A","Ci","Ca","Tleaf","Qin")
   x <- read.csv(input, colClasses="character", check.names=FALSE, strip.white=TRUE,
                 row.names=NULL, na.strings=NULL)
