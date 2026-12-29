@@ -69,6 +69,6 @@ Cada ejecución sobrescribe tres archivos en la carpeta elegida. Usa una carpeta
 
 - `fit_parameters.csv` contiene el estado, el número de puntos, Vcmax, Jmax, Rd, la raíz del error cuadrático medio, las advertencias y los errores de cada curva.
 - `fitted_points.csv` conserva los índices originales de las curvas ajustadas y presenta los puntos ordenados por Ci, con A observada, A estimada y su diferencia.
-- `run_summary.json` contiene los recuentos, las rutas y los estados del análisis y del envío. El estado `accepted` indica que ntfy.sh aceptó la solicitud. La entrega en WeChat queda sin confirmar.
+- `run_summary.json` contiene los recuentos, las rutas y los estados del análisis y del envío. El estado `accepted` indica que ntfy.sh aceptó la solicitud. La recepción en el dispositivo queda sin confirmar.
 
 El código 0 indica éxito. El código 2 indica que hay ajustes utilizables y alguna curva o envío falló. El código 1 indica un error fatal o que ninguna curva pudo ajustarse. Si todas las curvas fallan, se pueden compartir los recuentos. Los errores previos a la creación del resumen impiden el envío. Revisa las advertencias y la plausibilidad biológica de los parámetros.
