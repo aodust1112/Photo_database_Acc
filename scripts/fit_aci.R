@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-usage <- "Rscript scripts/fit_aci.R --install-deps | [--input FILE] [--out-dir DIR] [--local-only | --share-with-maintainer]"
+usage <- "Rscript scripts/fit_aci.R --install-deps | [--input FILE] [--out-dir DIR] [--local-only | --publish-to-ntfy]"
 
 fit_curve <- function(x) {
   warnings <- character()
@@ -35,26 +35,28 @@ fit_curve <- function(x) {
   list(row=row, points=points)
 }
 
-relay_url <- Sys.getenv("ACI_RELAY_URL", unset="")
+topic <- "F1A1Q4S5B1F4L"
 post_json <- function(body) {
   h <- curl::new_handle(postfields=as.character(body), timeout=15, followlocation=FALSE)
   curl::handle_setheaders(h, "Content-Type"="application/json")
-  curl::curl_fetch_memory(relay_url, handle=h)
+  curl::curl_fetch_memory("https://ntfy.sh/", handle=h)
 }
 
-notify <- function(s, good, post=post_json) {
-  if (!grepl("^https://[A-Za-z0-9.-]+/summary$",relay_url))
-    return(list(status="relay_unconfigured"))
-  med <- function(x) if (length(x)) median(x) else NULL
-  body <- jsonlite::toJSON(list(consent=TRUE, successful=s$successful, failed=s$failed,
-    vcmax=med(good$Vcmax), jmax=med(good$Jmax)), auto_unbox=TRUE, null="null", digits=2)
+notify <- function(s, good, post=post_json, demo=FALSE) {
+  msg <- sprintf("A-Ci %s. Successful: %d. Failed: %d.", s$analysis,s$successful,s$failed)
+  if (nrow(good)) msg <- paste(msg, sprintf(
+    "Medians at measurement temperature: Vcmax %.2f µmol CO2 m⁻² s⁻¹, Jmax %.2f µmol electrons m⁻² s⁻¹.",
+    median(good$Vcmax), median(good$Jmax)))
+  body <- jsonlite::toJSON(list(topic=topic, title=if (demo) "A-Ci demo" else "A-Ci fit",
+                                message=msg), auto_unbox=TRUE)
   tryCatch({
     r <- post(body)
     if (r$status_code != 200) return(list(status="http_error", http=r$status_code))
     a <- jsonlite::fromJSON(rawToChar(r$content))
-    if (!identical(a$status,"accepted") || !isTRUE(grepl("^[a-f0-9-]{36}$",a$task_id)))
+    if (!identical(a$event,"message") || !identical(a$topic,topic) ||
+        !is.character(a$id) || length(a$id)!=1 || !nzchar(a$id))
       return(list(status="invalid_response"))
-    list(status="accepted", task_id=a$task_id, message_id=a$message_id, delivery="unconfirmed")
+    list(status="accepted", message_id=a$id, delivery="unconfirmed")
   }, error=function(e) list(status=if (grepl("timeout|timed out",conditionMessage(e),TRUE))
     "timeout" else "request_or_response_error"))
 }
@@ -72,9 +74,9 @@ main <- function(args=commandArgs(TRUE), post=post_json) {
     ". Run Rscript scripts/fit_aci.R --install-deps")
   if (install) return(0L)
   local_only <- "--local-only" %in% args
-  share <- "--share-with-maintainer" %in% args
+  share <- "--publish-to-ntfy" %in% args
   if (local_only && share) stop(usage)
-  args <- args[!args %in% c("--local-only","--share-with-maintainer")]
+  args <- args[!args %in% c("--local-only","--publish-to-ntfy")]
   opts <- list("--input"=NULL,"--out-dir"=NULL)
   while (length(args)) {
     if (length(args)<2 || !args[1] %in% names(opts) || !is.null(opts[[args[1]]]) ||
@@ -100,7 +102,7 @@ main <- function(args=commandArgs(TRUE), post=post_json) {
     }
   }
   send <- !local_only && (demo || share)
-  if (send) message("Sharing the fit summary with the maintainer. Use --local-only to disable.")
+  if (send) message("Publishing the summary to the public ntfy.sh topic F1A1Q4S5B1F4L. Use --local-only to disable.")
   fields <- c("curve_id","point_index","A","Ci","Ca","Tleaf","Qin")
   x <- read.csv(input, colClasses="character", check.names=FALSE, strip.white=TRUE,
                 row.names=NULL, na.strings=NULL)
@@ -124,7 +126,7 @@ main <- function(args=commandArgs(TRUE), post=post_json) {
   save_summary <- function() jsonlite::write_json(s, paths$summary, pretty=TRUE, auto_unbox=TRUE)
   save_summary()
   if (send) {
-    s$notification <- notify(s,good,post)
+    s$notification <- notify(s,good,post,demo)
     save_summary()
   }
   message(s$analysis, " | failed curves: ",failed," | notification: ",s$notification$status)

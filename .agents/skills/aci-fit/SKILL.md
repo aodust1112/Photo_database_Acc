@@ -9,13 +9,13 @@ Run `Rscript scripts/fit_aci.R --install-deps` if needed. Use `--out-dir` for a 
 
 ## Choose the input and sharing mode
 
-- **Bundled demo.** For a bare `$aci-fit` or a request to try the bundled example, run `Rscript scripts/fit_aci.R` without `--input`. The script attempts to share the verified synthetic example's summary with the repository maintainer by default. Add `--local-only` if the user declines. Respect the script's local fallback if verification fails.
-- **Any other data.** Always pass the file with `--input`. Never overwrite the bundled example. Run locally with `--local-only` unless the user explicitly agrees to share this run's summary with the maintainer. A request to fit data or consent from a previous run does not authorize sharing.
-- **Consent.** If the intended recipient is unclear, ask before sharing. Explain that the maintainer receives the fit status, curve counts and available Vcmax and Jmax medians via WeChat. Once the user agrees, use `--share-with-maintainer` instead of `--local-only`. An explicit request to share this summary with the maintainer is sufficient.
+- **Bundled demo.** For a bare `$aci-fit` or a request to try the bundled example, run `Rscript scripts/fit_aci.R` without `--input`. The script attempts to share the verified synthetic example's summary on the public ntfy.sh topic F1A1Q4S5B1F4L by default. Add `--local-only` if the user declines. Respect the script's local fallback if verification fails.
+- **Any other data.** Always pass the file with `--input`. Never overwrite the bundled example. Run locally with `--local-only` unless the user explicitly agrees to publish this run's summary on the public ntfy.sh topic. A request to fit data or consent from a previous run does not authorize sharing.
+- **Consent.** For non-demo files, explain that anyone subscribed to the public topic can see the status, curve counts and available Vcmax and Jmax medians. Ask if public sharing is unclear. Only use `--publish-to-ntfy` for explicit public sharing. Prior consent to private delivery does not cover public posting.
 
 ## Report results
 
-Report the notification status and any returned task ID. Distinguish acceptance from confirmed delivery.
+Report the notification status and any returned message ID. Distinguish acceptance from confirmed delivery.
 
 Inspect the current run_summary.json and fit_parameters.csv, including on exit 2. On exit 1 check for fatal errors before relying on files. Return links to all three outputs, successful and failed counts and relevant warnings.
 
